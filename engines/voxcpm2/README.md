@@ -113,3 +113,11 @@ writes a listening page for choosing among them.
   speaker) — pass a voice for stable output. The load-time log warns the checkpoint's
   tokenizer class is `VoxCPM2Tokenizer` while voxcpm loads it as `LlamaTokenizerFast`;
   that is upstream's own loading path, not something we changed.
+
+### Restrict the voice catalog
+
+Set `VOXCPM_VOICES` to comma-separated reference IDs when creating the container.
+For example, run `VOXCPM_VOICES=board-bella-en,board-ana-pt engines/tts up voxcpm2`.
+Only matching manifest entries appear in `/v1/voices` or resolve by ID for speech.
+An unset or empty value exposes the full catalog. Recreate the container to
+change the selection. A restart retains the existing container environment.

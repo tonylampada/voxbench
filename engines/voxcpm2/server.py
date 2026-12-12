@@ -59,7 +59,7 @@ MAX_VOICE_PROMPT = 300
 LIBRARY_DIR = Path("/app/voices/library")
 
 
-def load_references(library: Path) -> dict:
+def load_references(library: Path, allowlist: str = "") -> dict:
     """Only explicitly listed local clips are exposed. Keep public IDs stable."""
     refs = {}
     for directory in (library, library.with_name("private")):
@@ -70,10 +70,13 @@ def load_references(library: Path) -> dict:
             if entry.get("file"):
                 path = directory / entry["file"]
                 refs.setdefault(path.stem, {**entry, "file": str(path)})
+    if allowlist.strip():
+        allowed = {name.strip() for name in allowlist.split(",")}
+        return {vid: entry for vid, entry in refs.items() if vid in allowed}
     return refs
 
 
-REFERENCES = load_references(LIBRARY_DIR)
+REFERENCES = load_references(LIBRARY_DIR, os.getenv("VOXCPM_VOICES", ""))
 
 app = FastAPI(title="VoxCPM2 TTS Server")
 

@@ -90,6 +90,9 @@ with tempfile.TemporaryDirectory() as root:
     (private / "manifest.json").write_text(json.dumps([
         {"file": "public.wav"}, {"file": "local.wav", "text": "Hello."}]))
     refs = server.load_references(library)
+    assert server.load_references(library, " local,missing,local ") == {"local": refs["local"]}
+    assert not server.load_references(library, "missing")
+    assert server.load_references(library, "") == refs
     assert set(refs) == {"public", "local"}
     assert refs["public"]["file"] == str(library / "public.wav")
     assert refs["local"] == {"file": str(private / "local.wav"), "text": "Hello."}
