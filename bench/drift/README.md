@@ -1,0 +1,46 @@
+# VoxCPM2 long-form check
+
+Send the entire English story in one streaming request. Nova Hogarth's Portuguese
+clip is the primary board case. The request language matches the clip, as required
+by the adapter. VoxCPM2 infers the spoken language from the story. Maja Ruoho
+provides a same-language check. Both use guidance 3, 14 steps and seed 42.
+
+Run from the repository root with the current adapter on localhost port 8883.
+The original deployment (server.py from 631f3ec) predates the continuity switch.
+On that image, use the normal request for the baseline. On newer images,
+`--legacy` selects the same clip-only conditioning. Check for `continuity` in
+`GET /v1/params` after deploying. The server is baked into the Docker image,
+so restarting a stale image alone leaves the old conditioning in place.
+
+```sh
+cd bench/drift
+python3 render.py nova-before.wav --legacy
+python3 render.py nova-after.wav
+python3 render.py maja-before.wav --voice xtts-v2-maja-ruoho-en --legacy
+python3 render.py maja-after.wav --voice xtts-v2-maja-ruoho-en
+cd ../..
+
+docker build -t voxcpm2-lab:gpu -f engines/voxcpm2/Dockerfile.lab .
+docker run --rm -e OMP_NUM_THREADS=2 -v "$PWD:/repo:ro" -w /repo/bench/drift \
+  voxcpm2-lab:gpu python score.py nova-before.wav nova-after.wav --target elevenlabs_ref.mp3
+docker run --rm -e OMP_NUM_THREADS=2 -v "$PWD:/repo:ro" -w /repo/bench/drift \
+  voxcpm2-lab:gpu python score.py --voice xtts-v2-maja-ruoho-en maja-before.wav maja-after.wav
+```
+
+Omit `--target elevenlabs_ref.mp3` without the Bella recording from MNC-332.
+The lab container runs only the CPU speaker encoder. The WAVs are for
+non-commercial evaluation under the reference clips' [terms](../../NOTICE).
+
+## Reading the tables
+
+Resemblyzer produces unit speaker embeddings. Each score is the cosine to
+the source clip or to that render's first 20 seconds. Bella has a different
+speaker, so compare her only to her own opening. Windows follow playback time,
+with silence trimmed within each window. The last row of audio stops at the
+reported duration. A short tail can be noisy.
+
+Change is the mean of the last three complete windows minus the mean of the
+first three, excluding the opening self-match in the second table. The drift
+tolerance is ±0.030. Inspect individual windows too, since a recovery can hide
+a mid-story excursion. Speaker similarity alone cannot establish naturalness,
+intelligibility or freedom from metallic artifacts.
