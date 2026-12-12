@@ -20,8 +20,8 @@ def gpu_mib(pid):
                 if process.strip() == pid)
 
 
-def render(output, voice, legacy, extended, text=None):
-    params = {"seed": 42, "cfg_value": 3, "inference_timesteps": 14}
+def render(output, voice, legacy, extended, text=None, cfg=3):
+    params = {"seed": 42, "cfg_value": cfg, "inference_timesteps": 14}
     if legacy:
         params["continuity"] = False
     text = text or Path(__file__).with_name("english.txt").read_text()
@@ -65,7 +65,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output")
     parser.add_argument("--voice", default=VOICE)
+    parser.add_argument("--cfg", type=float, default=3, help="guidance scale for the diffusion head")
     parser.add_argument("--legacy", action="store_true", help="clip only, as in the old deployment")
     parser.add_argument("--extended", action="store_true", help="include the epilogue for fast speakers")
     args = parser.parse_args()
-    render(args.output, args.voice, args.legacy, args.extended)
+    render(args.output, args.voice, args.legacy, args.extended, cfg=args.cfg)

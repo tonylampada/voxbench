@@ -87,3 +87,33 @@ pack. The API retains the full catalog.
 | `board-bella-en` | 218.4 | -0.014 | 97 | 0.413 | 7742 | 6946 |
 | `board-matilda-en` | 220.8 | -0.010 | 97 | 0.413 | 7702 | 6944 |
 | `board-brian-en` | 206.4 | -0.003 | 94 | 0.415 | 7714 | 7006 |
+
+## Within-piece quality
+
+Use the bakery paragraphs in `bench/compare/build.py` and the reference
+voices in [measurements.md](measurements.md). For the full grid use the
+400-character adapter at 2fc0978 to reproduce the split points. Pack consecutive sentences greedily up
+to 200 or 400 characters including spaces, or send each sentence alone.
+For the lab comparison, stream unfiltered pieces with seed 42, 14 steps, continuity on and the chosen
+`cfg_value`. Concatenate the PCM and apply `SpeechHighPass(48000)` from the current adapter once per take, then save a mono 48 kHz WAV. Save a
+JSON file with the same stem containing `bounds`, the cumulative sample
+counts including zero and the total, as for `seams.py`.
+
+Install NumPy, SciPy and onnxruntime. Fetch the non-personalized P.835
+[DNSMOS model](https://github.com/microsoft/DNS-Challenge/tree/master/DNSMOS/DNSMOS)
+outside Git and run from the repository root.
+
+```sh
+curl -fL https://raw.githubusercontent.com/microsoft/DNS-Challenge/master/DNSMOS/DNSMOS/sig_bak_ovr.onnx -o syn_out/dns.onnx
+python bench/drift/ramp.py syn_out/dns.onnx syn_out/grid/*.json --out syn_out/pieces.csv
+python bench/drift/ramp.py syn_out/dns.onnx syn_out/grid/*.json --whole --out syn_out/takes.csv
+python bench/drift/render.py syn_out/long.wav --extended --voice board-matilda-en --cfg 2.0
+```
+
+The first CSV contains three-second windows with a one-second hop and an
+extra end-aligned window when needed. Use the first and last row per
+piece for endpoint comparisons. A piece shorter than six seconds has
+overlapping windows. Below three seconds there is one row for the whole
+piece. Short windows repeat to fill the DNSMOS input. The second CSV
+scores uninterrupted 9.01-second windows across the full take, including
+seams, without repetition.
