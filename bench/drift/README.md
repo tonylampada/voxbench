@@ -70,3 +70,20 @@ roughly every 250 ms during, and immediately after the request. This excludes
 Whisper. Peak is the highest sample and can miss shorter spikes. The last sample
 includes memory held by the CUDA allocator. The board limits are 1000 ms to
 first audio and 8192 MiB steady state.
+
+## Board shortlist from MNC-332
+
+The following eight voices met the ±0.030 drift tolerance on the extended story.
+The first five ship in the library. The last three require the private prompt
+pack. The API retains the full catalog.
+
+| Voice ID | Seconds | Reference change | First audio (ms) | RTF | Peak MiB | End MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| `xtts-v2-nova-hogarth-pt` | 216.0 | +0.005 | 106 | 0.414 | 7846 | 7036 |
+| `xtts-v2-maja-ruoho-en` | 201.4 | +0.004 | 96 | 0.414 | 7764 | 7144 |
+| `xtts-v2-luis-moray-en` | 206.4 | +0.003 | 93 | 0.413 | 7674 | 6954 |
+| `xtts-v2-daisy-studious-pt` | 197.4 | -0.006 | 103 | 0.414 | 7664 | 7170 |
+| `xtts-v2-royston-min-en` | 199.5 | +0.003 | 93 | 0.413 | 7738 | 6948 |
+| `board-bella-en` | 218.4 | -0.014 | 97 | 0.413 | 7742 | 6946 |
+| `board-matilda-en` | 220.8 | -0.010 | 97 | 0.413 | 7702 | 6944 |
+| `board-brian-en` | 206.4 | -0.003 | 94 | 0.415 | 7714 | 7006 |
