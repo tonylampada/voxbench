@@ -9,7 +9,9 @@ is the model's business and the samples' job.
 
     pip install fastapi numpy && python engines/voxcpm2/test_design.py
 """
+import json
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -72,6 +74,24 @@ def refused(**body) -> str:
         assert exc.status_code == 400, f"expected 400, got {exc.status_code}"
         return exc.detail
     raise AssertionError(f"expected a 400, got audio: {body}")
+
+
+# Only named private prompts are available. A local alias cannot replace a
+# library speaker, and an unlisted recording never becomes a voice.
+with tempfile.TemporaryDirectory() as root:
+    library = Path(root) / "library"
+    private = Path(root) / "private"
+    library.mkdir()
+    private.mkdir()
+    (library / "manifest.json").write_text('[{"file":"public.wav"}]')
+    (private / "secret.wav").touch()
+    assert set(server.load_references(library)) == {"public"}
+    (private / "manifest.json").write_text(json.dumps([
+        {"file": "public.wav"}, {"file": "local.wav", "text": "Hello."}]))
+    refs = server.load_references(library)
+    assert set(refs) == {"public", "local"}
+    assert refs["public"]["file"] == str(library / "public.wav")
+    assert refs["local"] == {"file": str(private / "local.wav"), "text": "Hello."}
 
 
 # Two reference clips the resolver will accept, without a voice library on disk:

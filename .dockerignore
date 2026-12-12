@@ -12,3 +12,6 @@ speak_*.py
 DEPLOY_ANALYSIS.md
 README.md
 hello.py
+
+voices/private/
+bench/drift/*.mp3

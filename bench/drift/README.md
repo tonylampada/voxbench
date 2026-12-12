@@ -1,8 +1,8 @@
 # VoxCPM2 long-form check
 
 Send the entire English story in one streaming request. Nova Hogarth's Portuguese
-clip is the primary board case. The request language matches the clip, as required
-by the adapter. VoxCPM2 infers the spoken language from the story. Maja Ruoho
+clip is the primary board case. The optional language field only validates the clip.
+VoxCPM2 infers the spoken language from the story. Maja Ruoho
 provides a same-language check. Both use guidance 3, 14 steps and seed 42.
 
 Run from the repository root with the current adapter on localhost port 8883.
@@ -44,3 +44,18 @@ first three, excluding the opening self-match in the second table. The drift
 tolerance is ±0.030. Inspect individual windows too, since a recovery can hide
 a mid-story excursion. Speaker similarity alone cannot establish naturalness,
 intelligibility or freedom from metallic artifacts.
+
+For faster readers, add `--extended` to include the 150-word epilogue in
+the same HTTP request. Its first sentence starts a new chunk at the 400-character
+limit. The Bella recording covers only the original 619 words.
+
+To evaluate a local voice, install its WAV and manifest as described in
+[local voices](../../engines/voxcpm2/README.md#local-voices). Pass the same
+`--voice` to both scripts. The score container needs read access to the local
+prompt. None of the audio belongs in Git.
+
+With the Whisper service on localhost port 8878, run
+`python3 bench/drift/wer.py bench/drift/nova-*.wav` as an additional whole-story
+check. It compares words after ignoring punctuation and case. ASR can introduce
+errors of its own, particularly repetitions at the end. Check suspicious scores
+against the audio.

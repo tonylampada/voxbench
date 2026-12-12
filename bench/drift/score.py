@@ -14,7 +14,10 @@ parser.add_argument("--voice", default=VOICE)
 parser.add_argument("--target", type=Path, help="independent voice for the opening comparison only")
 args = parser.parse_args()
 encoder = VoiceEncoder(device="cpu", verbose=False)
-reference = Path(__file__).resolve().parents[2] / "voices/library" / (args.voice + ".wav")
+voices = Path(__file__).resolve().parents[2] / "voices"
+reference = voices / "library" / (args.voice + ".wav")
+if not reference.exists():
+    reference = voices / "private" / reference.name
 speaker = encoder.embed_utterance(preprocess_wav(reference))
 
 

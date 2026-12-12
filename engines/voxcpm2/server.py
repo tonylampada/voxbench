@@ -55,9 +55,23 @@ MAX_VOICE_PROMPT = 300
 # No builtins: VoxCPM2 has no fixed factory voices — with no reference it
 # invents an arbitrary voice per request. The catalogue is the library.
 LIBRARY_DIR = Path("/app/voices/library")
-_manifest_file = LIBRARY_DIR / "manifest.json"
-MANIFEST = json.loads(_manifest_file.read_text()) if _manifest_file.exists() else []
-REFERENCES = {e["file"][:-4]: e for e in MANIFEST if e.get("file")}
+
+
+def load_references(library: Path) -> dict:
+    """Only explicitly listed local clips are exposed. Keep public IDs stable."""
+    refs = {}
+    for directory in (library, library.with_name("private")):
+        manifest = directory / "manifest.json"
+        if not manifest.exists():
+            continue
+        for entry in json.loads(manifest.read_text()):
+            if entry.get("file"):
+                path = directory / entry["file"]
+                refs.setdefault(path.stem, {**entry, "file": str(path)})
+    return refs
+
+
+REFERENCES = load_references(LIBRARY_DIR)
 
 app = FastAPI(title="VoxCPM2 TTS Server")
 
@@ -119,7 +133,7 @@ def resolve(req: SpeechRequest) -> tuple[Optional[str], Optional[str]]:
         e = REFERENCES[v]
         if req.lang is not None and req.lang != e["lang"]:
             bad(f"voice '{v}' speaks '{e['lang']}', not '{req.lang}'")
-        return str(LIBRARY_DIR / e["file"]), (e.get("text") or "").strip() or None
+        return e["file"], (e.get("text") or "").strip() or None
     bad(f"unknown voice '{v}' — see /v1/voices")
 
 
