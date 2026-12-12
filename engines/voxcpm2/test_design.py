@@ -108,6 +108,16 @@ server.REFERENCES["mute-voice"] = {"file": "m.wav", "lang": "pt", "voice": "M", 
 assert speak(input="Bom dia.") == ["Bom dia."]
 assert speak(input="Bom dia.", voice="a-voice") == ["Bom dia."]
 
+# Re-anchor reference voices at sentence boundaries, even when the text
+# would fit in one voice-design decode.
+sentence = "a" * 99 + "."
+pair = sentence + " " + sentence
+assert speak(input=pair, voice="a-voice") == [sentence, sentence]
+assert speak(input=pair[1:], voice="a-voice") == [pair[1:]]
+assert speak(input="x" * 401, voice="a-voice") == ["x" * 200, "x" * 200, "x"]
+description = "a" * server.MAX_VOICE_PROMPT
+assert speak(input="Hello.", params={"voice_prompt": description}) == [f"({description})Hello."]
+
 # A description rides in a leading parenthesis — voxcpm's own voice-design
 # convention (build_final_text in voxcpm/cli.py).
 assert speak(input="Bom dia.", params={"voice_prompt": "a tired man"}) == ["(a tired man)Bom dia."]

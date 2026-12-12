@@ -90,7 +90,8 @@ writes a listening page for choosing among them.
 - `lang` must match the selected clip. The model infers speech language from text.
 - `POST /v1/audio/speech` returns WAV or, with `stream=true`, raw mono int16 PCM
   with the rate in `x-sample-rate`. Both paths split text at sentence boundaries
-  with a 400-character limit per decode.
+  with a 200-character limit for reference voices. Without a reference the
+  limit is 400 characters including any voice description.
 - Defaults are `cfg_value=2`, `inference_timesteps=10` and `seed=42`.
 - `seed` is spent on torch's global RNG right before each decode, because voxcpm takes
   neither a seed nor a generator and its samplers (the flow-matching head's initial noise,

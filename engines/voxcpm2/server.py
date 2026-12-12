@@ -200,6 +200,9 @@ def effective_params(req: SpeechRequest) -> tuple[dict, int, str, bool]:
 # 17), and a long enough decode walks off the model's 8192-entry audio codebook
 # and takes the CUDA context with it. 400 keeps a 2x margin.
 MAX_CHUNK_CHARS = 400
+# Reference voices can re-anchor on the same recording more frequently.
+# Designed voices need room for a description of up to 300 characters.
+REFERENCE_CHUNK_CHARS = 200
 
 
 def split_into_sentences(text: str) -> list[str]:
@@ -428,7 +431,8 @@ def speech(req: SpeechRequest):
     # from the second chunk on — unless continuity is on, and then the first
     # piece's own audio is the anchor from there, so the description has done
     # its job once and would only eat decode budget after that.
-    limit = MAX_CHUNK_CHARS - len(designed("", voice_prompt))
+    limit = (REFERENCE_CHUNK_CHARS if voice_path is not None
+             else MAX_CHUNK_CHARS - len(designed("", voice_prompt)))
     plain = [clean(p) for p in chunk_text(req.input, limit) or [req.input]]
     pieces = [designed(plain[0], voice_prompt)] + (
         plain[1:] if continuity else [designed(p, voice_prompt) for p in plain[1:]])
