@@ -51,3 +51,4 @@ console/phrases.json
 
 # Your own reference clips (not redistributable) — see README "Voices"
 voices/private/
+.lab/

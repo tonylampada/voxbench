@@ -1,3 +1,5 @@
+.lab/
+voices/private/
 .venv
 .git
 .gitignore

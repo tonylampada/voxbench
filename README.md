@@ -1,6 +1,6 @@
 # voxbench
 
-Fifteen text-to-speech engines, each in its own container, all answering the **same
+Seventeen text-to-speech engines, each in its own container, all answering the **same
 HTTP API**. Switching engines is switching a port.
 
 It exists to answer a question no benchmark table can: *which of these actually sounds
@@ -113,9 +113,10 @@ Raw numbers in `bench/results/*.json`, reproducible with `bench/measure.py`.
 | higgs-tts-3 | 8893 | en pt | 3.9× | 1.71 s | Non-commercial |
 | voxtral-tts | 8894 | en pt | 5.0× | **130 ms** | Cannot clone; non-commercial |
 | vibevoice | 8895 | en pt | 4.7× | **40 ms** | Cannot clone; garbles the first clause of short pt |
+| vibevoice-15b | 8896 | en pt | 2.9× | 100 ms | Research use only |
+| [zonos3-mini](engines/zonos3-mini/) | 8897 | en pt | 24–29× | 53–248 ms | [Long-form measurements](bench/longform/measurements.md) |
 
-Six engines stream for real. The rest answer `stream: true` with an honest 400 saying
-why — none of them fakes it by cutting the text into sentences.
+Engines without streaming support return HTTP 400 with an explanation.
 
 Licences, version pins, warts and per-engine measurements live in
 `engines/<name>/README.md`.

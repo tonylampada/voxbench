@@ -1,0 +1,17 @@
+take,seconds,ttfa_ms,rtf,peak_mib,max_piece_ttfa_ms,identical_wav
+vox-board-bella-en-long,231.04,80,0.43,7722,93,True
+vox-board-bella-en-short,31.2,81,0.419,7718,82,True
+vox-board-george-en-long,232.32,81,0.422,7714,85,True
+vox-board-george-en-short,31.2,80,0.42,7714,85,True
+vox-board-matilda-en-long,237.92,90,0.419,7750,90,True
+vox-board-matilda-en-short,33.12,87,0.421,7746,87,True
+vox-board-rafael-pt-long,228.0,88,0.432,7726,96,True
+vox-board-rafael-pt-short,29.28,83,0.421,7724,83,True
+zonos-board-bella-en-long,59.6,181,0.036,2062,181,True
+zonos-board-bella-en-short,28.53,53,0.035,2012,53,True
+zonos-board-george-en-long,232.27,172,0.033,2056,172,True
+zonos-board-george-en-short,27.93,53,0.036,2000,53,True
+zonos-board-matilda-en-long,243.47,181,0.034,2050,181,True
+zonos-board-matilda-en-short,30.73,248,0.042,1988,248,True
+zonos-board-rafael-pt-long,245.0,195,0.034,2050,195,True
+zonos-board-rafael-pt-short,28.8,121,0.039,1976,121,True

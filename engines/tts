@@ -33,6 +33,7 @@ higgs-tts-3      8893  gpu  .  voices,shm
 voxtral-tts      8894  gpu  .  voices
 vibevoice        8895  gpu  .  voices
 vibevoice-15b    8896  gpu  .  voices
+zonos3-mini      8897  gpu  .  voices
 '
 
 # Host paths mounted into the containers. Override to taste.
