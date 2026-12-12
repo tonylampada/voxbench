@@ -311,7 +311,10 @@ class SpeechHighPass:
 
     def __call__(self, samples: np.ndarray) -> np.ndarray:
         audio, self.state = sosfilt(self.sos, samples, zi=self.state)
-        return audio
+        # Filtering can shift speech peaks up to ~1.45 on board samples.
+        # Leave 4 dB of headroom so packet-local overload protection does
+        # not modulate the signal and put energy back below 70 Hz.
+        return audio * 10 ** (-4 / 20)
 
 
 def to_int16_bytes(audio: np.ndarray) -> bytes:

@@ -184,5 +184,5 @@ np.testing.assert_array_equal(packets, server.SpeechHighPass(rate)(samples))
 assert not server.SpeechHighPass(rate)(np.zeros(480)).any()
 spectrum = np.abs(np.fft.rfft(packets[-rate:])) * 2 / rate
 assert spectrum[55] < 1e-5
-assert 0.39 < spectrum[100] <= 0.401
+assert 0.39 < spectrum[100] * 10 ** (4 / 20) <= 0.401
 print("ok — rejects rising hum, preserves low speech and carries state across packets")
