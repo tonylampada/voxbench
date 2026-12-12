@@ -30,7 +30,10 @@ downloads them into the cache.
 - Denoiser disabled (`load_denoiser=False`): it would drag in modelscope + an extra
   ModelScope model just to denoise reference clips, and ours are clean.
 - `optimize=True` by default: voxcpm runs torch.compile + a warmup generate at load, so
-  startup takes a few minutes but RTF is much better. Set `-e VOXCPM_OPTIMIZE=0` to skip.
+  startup takes a few minutes but RTF is much better. With a reference available,
+  startup also drains one short streaming clone before the server answers
+  health checks. This warms the reference encoder and the streaming decoder.
+  Set `-e VOXCPM_OPTIMIZE=0` to skip.
   `/health` only answers once loading (incl. warmup) is done.
 
 ## Pins and why
@@ -94,8 +97,9 @@ host, since they do not travel with the repository.
 
 ## Observed
 
-- VRAM: **~6.1 GiB after load/warmup, ~6.7 GiB after serving requests** (torch allocator
-  numbers for the server process, bfloat16, includes CUDA-graph private pools).
+- The server returns unused CUDA allocator blocks after each completed message.
+  For process-level VRAM, first audio and RTF measurements see the
+  [long-form check](../../bench/drift/README.md).
 - Startup: ~15 min on first ever run (5 GB weight download) + ~3 min torch.compile warmup;
   subsequent starts skip the download.
 - Warts: text normalization (`normalize=True`) is off — numbers/abbreviations are spoken

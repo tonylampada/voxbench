@@ -18,7 +18,8 @@ from pathlib import Path
 import numpy as np
 
 sys.modules["voxcpm"] = types.SimpleNamespace(VoxCPM=None)  # never loaded: no startup, no GPU
-sys.modules.setdefault("torch", types.SimpleNamespace(manual_seed=lambda seed: None))
+sys.modules.setdefault("torch", types.SimpleNamespace(manual_seed=lambda seed: None,
+                                   cuda=types.SimpleNamespace(empty_cache=lambda: None)))
 sys.path.insert(0, str(Path(__file__).parent))
 import server  # noqa: E402
 

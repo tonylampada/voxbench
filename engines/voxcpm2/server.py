@@ -15,6 +15,7 @@ import re
 import tempfile
 import threading
 import wave
+from contextlib import contextmanager
 from pathlib import Path
 from typing import AsyncGenerator, Optional
 
@@ -322,6 +323,13 @@ async def startup():
         optimize=os.environ.get("VOXCPM_OPTIMIZE", "1") == "1",
     )
     SAMPLE_RATE = model.tts_model.sample_rate
+    # VoxCPM warms a plain, non-streaming decode. The first reference encode
+    # and streaming decode otherwise cost the first board caller several seconds.
+    voice = next((vid for vid, e in REFERENCES.items() if Path(e["file"]).is_file()), None)
+    if voice:
+        response = speech(SpeechRequest(input="Good morning.", voice=voice, stream=True))
+        async for _ in response.body_iterator:
+            pass
     print(f"VoxCPM2 ready, sample rate {SAMPLE_RATE}")
 
 
@@ -371,6 +379,15 @@ def latch(exc: BaseException) -> None:
                  "Every synthesis from here on fails; restart the container "
                  "(engines/tts down voxcpm2 && engines/tts up voxcpm2).")
         print(f"FATAL: {FATAL}", flush=True)
+
+
+@contextmanager
+def generation():
+    with gen_lock:
+        yield
+        # Mixed WAV and streaming requests otherwise leave over 8 GiB reserved.
+        # Return unused blocks once per message, never between its pieces.
+        torch.cuda.empty_cache()
 
 
 @app.post("/v1/audio/speech")
@@ -432,7 +449,7 @@ def speech(req: SpeechRequest):
 
             def produce():
                 try:
-                    with gen_lock:
+                    with generation():
                         cache = build_base()
                         for piece in pieces:
                             if gone.is_set():
@@ -472,7 +489,7 @@ def speech(req: SpeechRequest):
     if (req.response_format or "wav") != "wav":
         bad(f"response_format '{req.response_format}' not supported — this engine serves wav")
     try:
-        with gen_lock:
+        with generation():
             cache, parts = build_base(), []
             for piece in pieces:
                 seed_rng(seed)

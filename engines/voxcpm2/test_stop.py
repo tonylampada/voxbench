@@ -20,9 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
-sys.modules["voxcpm"] = types.SimpleNamespace(VoxCPM=None)  # never loaded: no startup, no GPU
+sys.modules["voxcpm"] = types.SimpleNamespace(VoxCPM=None)
 sys.modules.setdefault(  # server.py seeds torch's RNG; there is no model here to seed
-    "torch", types.SimpleNamespace(manual_seed=lambda seed: None))
+    "torch", types.SimpleNamespace(manual_seed=lambda seed: None,
+                                   cuda=types.SimpleNamespace(empty_cache=lambda: None)))
 sys.path.insert(0, str(Path(__file__).parent))
 import server  # noqa: E402
 
@@ -98,6 +99,14 @@ async def speak(text, hang_up_after=None):
 
 
 async def main():
+    # Startup must actually consume the stream before accepting requests.
+    warm = FakeModel()
+    warm.sample_rate = 48000
+    server.VoxCPM = types.SimpleNamespace(from_pretrained=lambda *a, **kw: warm)
+    server.REFERENCES = {"local": {"file": __file__, "text": "Hello."}}
+    await server.startup()
+    assert warm.yielded and not warm.busy and not server.gen_lock.locked()
+
     model = server.model = FakeModel()
 
     idle, baseline = await speak("short")
