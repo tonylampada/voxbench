@@ -92,12 +92,14 @@ pack. The API retains the full catalog.
 
 Use the bakery paragraphs in `bench/compare/build.py` and the reference
 voices in [measurements.md](measurements.md). For the full grid use the
-400-character adapter at 2fc0978 to reproduce the split points. Pack consecutive sentences greedily up
-to 200 or 400 characters including spaces, or send each sentence alone.
-For the lab comparison, stream unfiltered pieces with seed 42, 14 steps, continuity on and the chosen
-`cfg_value`. Concatenate the PCM and apply `SpeechHighPass(48000)` from the current adapter once per take, then save a mono 48 kHz WAV. Save a
-JSON file with the same stem containing `bounds`, the cumulative sample
-counts including zero and the total, as for `seams.py`.
+400-character adapter at 2fc0978 to reproduce the split points. Pack
+consecutive sentences greedily up to 200 or 400 characters including spaces,
+or send each sentence alone. For the lab comparison, stream unfiltered
+pieces with seed 42, 14 steps, continuity on and the chosen `cfg_value`.
+Concatenate the PCM and apply `SpeechHighPass(48000)` from the current
+adapter once per take, then save a mono 48 kHz WAV. Save a JSON file with
+the same stem containing `bounds`, the cumulative sample counts including
+zero and the total, as for `seams.py`.
 
 Install NumPy, SciPy and onnxruntime. Fetch the non-personalized P.835
 [DNSMOS model](https://github.com/microsoft/DNS-Challenge/tree/master/DNSMOS/DNSMOS)
