@@ -2,12 +2,12 @@
 
 Wraps [`openbmb/VoxCPM2`](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0, ~2B params,
 MiniCPM-4 backbone, tokenizer-free continuous-latent diffusion-AR) behind the shared TTS
-contract (`/health`, `/voices`, `/tts`, `/tts/stream`).
+contract (`/health`, `/v1/voices`, `/v1/params`, `/v1/audio/speech`).
 
 **Output is 48 kHz** — higher than the other engines in this bench (22–24 kHz). Not
 downsampled on purpose; keep that in mind when comparing.
 
-## Build (from the repo root — the image bakes in `voices/`)
+## Build from the repo root
 
 ```
 docker build -f engines/voxcpm2/Dockerfile -t tts-voxcpm2:gpu .
@@ -16,7 +16,7 @@ docker build -f engines/voxcpm2/Dockerfile -t tts-voxcpm2:gpu .
 ## Run
 
 ```
-../tts up voxcpm2        # port 8883
+engines/tts up voxcpm2        # port 8883
 ```
 
 (GPU device/driver flags and mounts live in `engines/tts`; see `engines/README.md`.)
@@ -30,7 +30,10 @@ downloads them into the cache.
 - Denoiser disabled (`load_denoiser=False`): it would drag in modelscope + an extra
   ModelScope model just to denoise reference clips, and ours are clean.
 - `optimize=True` by default: voxcpm runs torch.compile + a warmup generate at load, so
-  startup takes a few minutes but RTF is much better. Set `-e VOXCPM_OPTIMIZE=0` to skip.
+  startup takes a few minutes but RTF is much better. With a reference available,
+  startup also drains one short streaming clone before the server answers
+  health checks. This warms the reference encoder and the streaming decoder.
+  Set `-e VOXCPM_OPTIMIZE=0` to skip.
   `/health` only answers once loading (incl. warmup) is done.
 
 ## Pins and why
@@ -44,21 +47,52 @@ downloads them into the cache.
 - Base image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime`: voxcpm needs torch>=2.5,
   CUDA>=12. gcc/g++ added for torch.compile (inductor needs a host compiler).
 
+## Local voices
+
+`engines/tts` mounts the host's `voices/` directory read-only. To add a local
+voice, put a clean WAV and a UTF-8 `manifest.json` in `voices/private/`. List
+only clips you want clients to be able to use. The file uses the same format
+as the public library. For example, a recording of these exact words could use
+
+```json
+[
+  {
+    "file": "board-example-en.wav",
+    "voice": "Example",
+    "engine": "private",
+    "lang": "en",
+    "gender": "unknown",
+    "seconds": 9.2,
+    "text": "The harbor was quiet that morning, and the light came in sideways across the water. Nothing much happened, which was exactly what everyone had hoped for."
+  }
+]
+```
+
+Restart after manifest changes. The ID is the filename without `.wav`.
+Public IDs take precedence. Git and Docker builds exclude the private directory.
+The running engine advertises listed voices at `/v1/voices` and allows clients
+to synthesize with them. Keep a copy of the clips and manifest on the deployment
+host, since they do not travel with the repository.
+
+`python3 bench/compare/build.py pack SRC` builds that pack from a folder of
+`ref-<slug>.mp3` clips and a `voices.json` holding each clip's text. Whisper
+reads every clip back. Its `page` step renders one paragraph per voice and
+writes a listening page for choosing among them.
+
 ## Contract mapping
 
-- `voice` → a clip name from `voices/` (baked into the image; `GET /voices` lists them),
-  fed to the model's **basic cloning** mode (`reference_wav_path`). VoxCPM2 also has two
-  other cloning modes (ref-audio-plus-transcript via `prompt_wav_path`+`prompt_text`, and
-  controllable style cloning) plus a voice-design-from-text-description mode — not wired,
-  by design.
-- `lang` is validated (`en`/`pt` → else 400) but not passed to the model: VoxCPM2 is
-  multilingual (30 languages incl. both) and infers the language from the text.
-- `/tts/stream` uses **native streaming** (`generate_streaming()`): text is split into
-  `chunk_size`-sentence pieces, and every audio chunk the model natively yields per piece
-  is framed as `[4-byte BE length][complete WAV]` — so frames are smaller and more
-  frequent than one-per-sentence-chunk.
-- Optional extra knobs on `/tts` and `/tts/stream`: `cfg_value` (guidance, default 2.0),
-  `inference_timesteps` (diffusion steps, default 10), `seed` (default 42).
+- A library or local `voice` uses the original clip and its transcript on every
+  piece. The same cached prompt serves the whole request. With no transcript
+  or with `params.continuity=false`, the engine uses the clip alone. See the
+  [long-form benchmark](../../bench/drift/README.md).
+- Without a clip, `params.voice_prompt` can describe a voice. With continuity
+  enabled the first generated piece anchors subsequent pieces in this mode.
+- `lang` must match the selected clip. The model infers speech language from text.
+- `POST /v1/audio/speech` returns WAV or, with `stream=true`, raw mono int16 PCM
+  with the rate in `x-sample-rate`. Both paths split text at sentence boundaries
+  with a 200-character limit for reference voices. Without a reference the
+  limit is 400 characters including any voice description.
+- Defaults are `cfg_value=2`, `inference_timesteps=10` and `seed=42`.
 - `seed` is spent on torch's global RNG right before each decode, because voxcpm takes
   neither a seed nor a generator and its samplers (the flow-matching head's initial noise,
   the vocoder's noise blocks) draw from the global one. Unlike the other two knobs the
@@ -69,16 +103,22 @@ downloads them into the cache.
 
 ## Observed
 
-- VRAM: **~6.1 GiB after load/warmup, ~6.7 GiB after serving requests** (torch allocator
-  numbers for the server process, bfloat16, includes CUDA-graph private pools).
+- The server returns unused CUDA allocator blocks after each completed message.
+  For process-level VRAM, first audio and RTF measurements see the
+  [long-form check](../../bench/drift/README.md).
 - Startup: ~15 min on first ever run (5 GB weight download) + ~3 min torch.compile warmup;
   subsequent starts skip the download.
-- Smoke test WAVs: EN 5.6 s / PT 5.8 s, both 48 kHz mono; streaming produced 50 framed
-  WAVs (~0.16 s each) for a 4-sentence text — first frame arrives long before synthesis
-  finishes.
 - Warts: text normalization (`normalize=True`) is off — numbers/abbreviations are spoken
   as the model reads them; enabling it needs the `wetext` normalizer per language.
   With no `voice`, the model picks an arbitrary voice per request (no fixed default
   speaker) — pass a voice for stable output. The load-time log warns the checkpoint's
   tokenizer class is `VoxCPM2Tokenizer` while voxcpm loads it as `LlamaTokenizerFast`;
   that is upstream's own loading path, not something we changed.
+
+### Restrict the voice catalog
+
+Set `VOXCPM_VOICES` to comma-separated reference IDs when creating the container.
+For example, run `VOXCPM_VOICES=board-bella-en,board-ana-pt engines/tts up voxcpm2`.
+Only matching manifest entries appear in `/v1/voices` or resolve by ID for speech.
+An unset or empty value exposes the full catalog. Recreate the container to
+change the selection. A restart retains the existing container environment.

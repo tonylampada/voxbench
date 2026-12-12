@@ -7,16 +7,19 @@ what this checks is the one thing the server owns — the text and the prompt
 cache it hands the model. Whether that text produces a voice you'd call "tired"
 is the model's business and the samples' job.
 
-    pip install fastapi numpy && python engines/voxcpm2/test_design.py
+    pip install fastapi numpy scipy && python engines/voxcpm2/test_design.py
 """
+import json
 import sys
+import tempfile
 import types
 from pathlib import Path
 
 import numpy as np
 
 sys.modules["voxcpm"] = types.SimpleNamespace(VoxCPM=None)  # never loaded: no startup, no GPU
-sys.modules.setdefault("torch", types.SimpleNamespace(manual_seed=lambda seed: None))
+sys.modules.setdefault("torch", types.SimpleNamespace(Tensor=type("Tensor", (), {}), manual_seed=lambda seed: None,
+                                   cuda=types.SimpleNamespace(empty_cache=lambda: None)))
 sys.path.insert(0, str(Path(__file__).parent))
 import server  # noqa: E402
 
@@ -74,6 +77,27 @@ def refused(**body) -> str:
     raise AssertionError(f"expected a 400, got audio: {body}")
 
 
+# Only named private prompts are available. A local alias cannot replace a
+# library speaker, and an unlisted recording never becomes a voice.
+with tempfile.TemporaryDirectory() as root:
+    library = Path(root) / "library"
+    private = Path(root) / "private"
+    library.mkdir()
+    private.mkdir()
+    (library / "manifest.json").write_text('[{"file":"public.wav"}]')
+    (private / "secret.wav").touch()
+    assert set(server.load_references(library)) == {"public"}
+    (private / "manifest.json").write_text(json.dumps([
+        {"file": "public.wav"}, {"file": "local.wav", "text": "Hello."}]))
+    refs = server.load_references(library)
+    assert server.load_references(library, " local,missing,local ") == {"local": refs["local"]}
+    assert not server.load_references(library, "missing")
+    assert server.load_references(library, "") == refs
+    assert set(refs) == {"public", "local"}
+    assert refs["public"]["file"] == str(library / "public.wav")
+    assert refs["local"] == {"file": str(private / "local.wav"), "text": "Hello."}
+
+
 # Two reference clips the resolver will accept, without a voice library on disk:
 # one whose words the manifest knows, one from before transcripts existed.
 server.REFERENCES["a-voice"] = {"file": "a-voice.wav", "lang": "pt", "voice": "A", "seconds": 8.0,
@@ -83,6 +107,16 @@ server.REFERENCES["mute-voice"] = {"file": "m.wav", "lang": "pt", "voice": "M", 
 # No description: the text is the text. This is the board's production path.
 assert speak(input="Bom dia.") == ["Bom dia."]
 assert speak(input="Bom dia.", voice="a-voice") == ["Bom dia."]
+
+# Re-anchor reference voices at sentence boundaries, even when the text
+# would fit in one voice-design decode.
+sentence = "a" * 99 + "."
+pair = sentence + " " + sentence
+assert speak(input=pair, voice="a-voice") == [sentence, sentence]
+assert speak(input=pair[1:], voice="a-voice") == [pair[1:]]
+assert speak(input="x" * 401, voice="a-voice") == ["x" * 200, "x" * 200, "x"]
+description = "a" * server.MAX_VOICE_PROMPT
+assert speak(input="Hello.", params={"voice_prompt": description}) == [f"({description})Hello."]
 
 # A description rides in a leading parenthesis — voxcpm's own voice-design
 # convention (build_final_text in voxcpm/cli.py).
@@ -147,3 +181,18 @@ assert speak(input="Bom dia.", params={"voice_prompt": "a tired man", "seed": 7}
 refused(input="Bom dia.", params={"continuity": 1})  # a switch, not a number
 
 print("ok — voice_prompt reaches the model, and one message stays conditioned on itself")
+
+# A rising buzz under a low voice. Packet boundaries must be inaudible,
+# even if a new request starts while a previous filter still has a tail.
+rate = 48000
+t = np.arange(2 * rate) / rate
+voice = 0.4 * np.sin(2 * np.pi * 100 * t)
+samples = voice + 0.1 * t * np.sin(2 * np.pi * 55 * t)
+stream = server.SpeechHighPass(rate)
+packets = np.concatenate([stream(block) for block in np.array_split(samples, 37)])
+np.testing.assert_array_equal(packets, server.SpeechHighPass(rate)(samples))
+assert not server.SpeechHighPass(rate)(np.zeros(480)).any()
+spectrum = np.abs(np.fft.rfft(packets[-rate:])) * 2 / rate
+assert spectrum[55] < 1e-5
+assert 0.39 < spectrum[100] * 10 ** (4 / 20) <= 0.401
+print("ok — rejects rising hum, preserves low speech and carries state across packets")

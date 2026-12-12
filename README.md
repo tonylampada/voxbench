@@ -84,8 +84,8 @@ language, gender and duration, and every engine serves that catalogue at `GET /v
 [`voices/library/README.md`](voices/library/README.md) for how they were made.
 
 **Drop your own reference clips in `voices/private/`.** It is gitignored, so a clip you
-have no right to redistribute stays on your machine. Nothing reads it automatically; it
-is the place to keep them out of commits.
+have no right to redistribute stays on your machine. VoxCPM2 can serve selected clips through an explicit
+[private manifest](engines/voxcpm2/README.md#local-voices). Unlisted clips stay private.
 
 `voices/<lang>_<gender>.flac` are the 23 reference prompts from Resemble AI's Chatterbox
 multilingual demo. Some library clips come from non-commercial models — see

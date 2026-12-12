@@ -15,6 +15,7 @@ import re
 import tempfile
 import threading
 import wave
+from contextlib import contextmanager
 from pathlib import Path
 from typing import AsyncGenerator, Optional
 
@@ -25,6 +26,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
+from scipy.signal import iirdesign, sosfilt
 from voxcpm import VoxCPM
 
 # VoxCPM2's 30 supported languages (model card), as ISO 639-1. The model
@@ -55,9 +57,26 @@ MAX_VOICE_PROMPT = 300
 # No builtins: VoxCPM2 has no fixed factory voices — with no reference it
 # invents an arbitrary voice per request. The catalogue is the library.
 LIBRARY_DIR = Path("/app/voices/library")
-_manifest_file = LIBRARY_DIR / "manifest.json"
-MANIFEST = json.loads(_manifest_file.read_text()) if _manifest_file.exists() else []
-REFERENCES = {e["file"][:-4]: e for e in MANIFEST if e.get("file")}
+
+
+def load_references(library: Path, allowlist: str = "") -> dict:
+    """Only explicitly listed local clips are exposed. Keep public IDs stable."""
+    refs = {}
+    for directory in (library, library.with_name("private")):
+        manifest = directory / "manifest.json"
+        if not manifest.exists():
+            continue
+        for entry in json.loads(manifest.read_text()):
+            if entry.get("file"):
+                path = directory / entry["file"]
+                refs.setdefault(path.stem, {**entry, "file": str(path)})
+    if allowlist.strip():
+        allowed = {name.strip() for name in allowlist.split(",")}
+        return {vid: entry for vid, entry in refs.items() if vid in allowed}
+    return refs
+
+
+REFERENCES = load_references(LIBRARY_DIR, os.getenv("VOXCPM_VOICES", ""))
 
 app = FastAPI(title="VoxCPM2 TTS Server")
 
@@ -119,7 +138,7 @@ def resolve(req: SpeechRequest) -> tuple[Optional[str], Optional[str]]:
         e = REFERENCES[v]
         if req.lang is not None and req.lang != e["lang"]:
             bad(f"voice '{v}' speaks '{e['lang']}', not '{req.lang}'")
-        return str(LIBRARY_DIR / e["file"]), (e.get("text") or "").strip() or None
+        return e["file"], (e.get("text") or "").strip() or None
     bad(f"unknown voice '{v}' — see /v1/voices")
 
 
@@ -181,6 +200,9 @@ def effective_params(req: SpeechRequest) -> tuple[dict, int, str, bool]:
 # 17), and a long enough decode walks off the model's 8192-entry audio codebook
 # and takes the CUDA context with it. 400 keeps a 2x margin.
 MAX_CHUNK_CHARS = 400
+# Reference voices can re-anchor on the same recording more frequently.
+# Designed voices need room for a description of up to 300 characters.
+REFERENCE_CHUNK_CHARS = 200
 
 
 def split_into_sentences(text: str) -> list[str]:
@@ -281,6 +303,23 @@ def anchor_from(audio: np.ndarray):
         os.unlink(f.name)
 
 
+class SpeechHighPass:
+    """One causal filter per utterance, independent of model packet boundaries."""
+
+    def __init__(self, rate: int):
+        # Generated rumble grows around 40–55 Hz. Preserve fundamentals from
+        # 85 Hz up. Use double precision sections for stability at 48 kHz.
+        self.sos = iirdesign(wp=85, ws=70, gpass=0.15, gstop=110, fs=rate, output="sos")
+        self.state = np.zeros((len(self.sos), 2))
+
+    def __call__(self, samples: np.ndarray) -> np.ndarray:
+        audio, self.state = sosfilt(self.sos, samples, zi=self.state)
+        # Filtering can shift speech peaks up to ~1.45 on board samples.
+        # Leave 4 dB of headroom so packet-local overload protection does
+        # not modulate the signal and put energy back below 70 Hz.
+        return audio * 10 ** (-4 / 20)
+
+
 def to_int16_bytes(audio: np.ndarray) -> bytes:
     peak = np.abs(audio).max()
     if peak > 1.0:
@@ -308,6 +347,13 @@ async def startup():
         optimize=os.environ.get("VOXCPM_OPTIMIZE", "1") == "1",
     )
     SAMPLE_RATE = model.tts_model.sample_rate
+    # VoxCPM warms a plain, non-streaming decode. The first reference encode
+    # and streaming decode otherwise cost the first board caller several seconds.
+    voice = next((vid for vid, e in REFERENCES.items() if Path(e["file"]).is_file()), None)
+    if voice:
+        response = speech(SpeechRequest(input="Good morning.", voice=voice, stream=True))
+        async for _ in response.body_iterator:
+            pass
     print(f"VoxCPM2 ready, sample rate {SAMPLE_RATE}")
 
 
@@ -359,6 +405,15 @@ def latch(exc: BaseException) -> None:
         print(f"FATAL: {FATAL}", flush=True)
 
 
+@contextmanager
+def generation():
+    with gen_lock:
+        yield
+        # Mixed WAV and streaming requests otherwise leave over 8 GiB reserved.
+        # Return unused blocks once per message, never between its pieces.
+        torch.cuda.empty_cache()
+
+
 @app.post("/v1/audio/speech")
 def speech(req: SpeechRequest):
     if FATAL:
@@ -376,7 +431,8 @@ def speech(req: SpeechRequest):
     # from the second chunk on — unless continuity is on, and then the first
     # piece's own audio is the anchor from there, so the description has done
     # its job once and would only eat decode budget after that.
-    limit = MAX_CHUNK_CHARS - len(designed("", voice_prompt))
+    limit = (REFERENCE_CHUNK_CHARS if voice_path is not None
+             else MAX_CHUNK_CHARS - len(designed("", voice_prompt)))
     plain = [clean(p) for p in chunk_text(req.input, limit) or [req.input]]
     pieces = [designed(plain[0], voice_prompt)] + (
         plain[1:] if continuity else [designed(p, voice_prompt) for p in plain[1:]])
@@ -418,8 +474,9 @@ def speech(req: SpeechRequest):
 
             def produce():
                 try:
-                    with gen_lock:
+                    with generation():
                         cache = build_base()
+                        high_pass = SpeechHighPass(SAMPLE_RATE)
                         for piece in pieces:
                             if gone.is_set():
                                 break
@@ -432,7 +489,7 @@ def speech(req: SpeechRequest):
                                 a = audio.squeeze(0).cpu().numpy()
                                 if keep is not None:
                                     keep.append(a)
-                                chunks.put(to_int16_bytes(a))
+                                chunks.put(to_int16_bytes(high_pass(a)))
                                 if gone.is_set():
                                     break
                             if keep:
@@ -458,7 +515,7 @@ def speech(req: SpeechRequest):
     if (req.response_format or "wav") != "wav":
         bad(f"response_format '{req.response_format}' not supported — this engine serves wav")
     try:
-        with gen_lock:
+        with generation():
             cache, parts = build_base(), []
             for piece in pieces:
                 seed_rng(seed)
@@ -469,7 +526,7 @@ def speech(req: SpeechRequest):
                 parts.append(wav.squeeze(0).cpu().numpy())
                 if cache is None and continuity:  # described: the first take is the clip now
                     cache = anchor_from(parts[0])
-            audio = np.concatenate(parts)
+            audio = SpeechHighPass(SAMPLE_RATE)(np.concatenate(parts))
     except Exception as exc:
         latch(exc)
         raise
