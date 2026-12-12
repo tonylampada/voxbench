@@ -59,3 +59,14 @@ With the Whisper service on localhost port 8878, run
 check. It compares words after ignoring punctuation and case. ASR can introduce
 errors of its own, particularly repetitions at the end. Check suspicious scores
 against the audio.
+
+## Performance
+
+Run each render on the Docker host with a warm, idle VoxCPM2 server. The script
+prints a JSON row. TTFA is wall time from starting the HTTP request to reading
+two PCM bytes. RTF is total streaming time divided by audio duration, so smaller
+is faster. The host samples `nvidia-smi` by the container's main PID before,
+roughly every 250 ms during, and immediately after the request. This excludes
+Whisper. Peak is the highest sample and can miss shorter spikes. The last sample
+includes memory held by the CUDA allocator. The board limits are 1000 ms to
+first audio and 8192 MiB steady state.
