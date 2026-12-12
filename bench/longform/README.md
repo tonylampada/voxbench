@@ -33,15 +33,18 @@ mkdir -p syn_out/longform
 D=syn_out/longform
 python3 bench/longform/render.py vox "$VOX_PID" "$D/raw"
 python3 bench/longform/render.py zonos "$ZONOS_PID" "$D/raw" --voices board-rafael-pt board-matilda-en board-george-en board-bella-en
-# Keep Bella's incomplete first take. Score the separate retry against the full text.
-python3 bench/longform/render.py zonos "$ZONOS_PID" "$D/retry" --voices board-bella-en --kind long --seed 43
+# Keep Bella's incomplete first take. Score both retries against the full text.
+
 # Scoring needs numpy, scipy, soundfile, onnxruntime and ffmpeg.
 curl -fsSL https://raw.githubusercontent.com/microsoft/DNS-Challenge/master/DNSMOS/DNSMOS/sig_bak_ovr.onnx -o "$D/mos.onnx"
 echo "269fbebdb513aa23cddfbb593542ecc540284a91849ac50516870e1ac78f6edd  $D/mos.onnx" | sha256sum -c -
 python3 bench/longform/score.py "$D/raw" "$D/scored" "$ORIGINALS" "$D/mos.onnx"
-python3 bench/longform/score.py "$D/retry" "$D/second" "$ORIGINALS" "$D/mos.onnx"
-for ext in json wav; do
-  cp "$D/second/zonos-board-bella-en-long.$ext" "$D/scored/zonos-board-bella-en-retry.$ext"
+for seed in 43 44; do
+  python3 bench/longform/render.py zonos "$ZONOS_PID" "$D/raw$seed" --voices board-bella-en --kind long --seed "$seed"
+  python3 bench/longform/score.py "$D/raw$seed" "$D/score$seed" "$ORIGINALS" "$D/mos.onnx"
+  for ext in json wav; do
+    cp "$D/score$seed/zonos-board-bella-en-long.$ext" "$D/scored/zonos-board-bella-en-seed$seed.$ext"
+  done
 done
 docker build -t voxcpm2-lab:gpu -f engines/voxcpm2/Dockerfile.lab .
 docker run --rm --network none -e OMP_NUM_THREADS=2 -v "$PWD:/repo:ro" -w /repo voxcpm2-lab:gpu \

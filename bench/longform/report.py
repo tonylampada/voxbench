@@ -1,4 +1,5 @@
 """Build the private listening pack and the public numeric tables."""
+import base64
 import csv
 import json
 import re
@@ -16,7 +17,7 @@ speakers = dict(json.loads(line) for line in embeddings.read_text().splitlines()
 names = {"vox": "VoxCPM2", "zonos": "ZONOS3-Mini"}
 windows, endpoints, quality, latency = [], [], [], []
 report = ["# Long-form measurements", "", "Times include any wait on shared lab port 8899 for VoxCPM2. "
-          "See the [protocol](README.md) before comparing latency. Δ uses complete windows only."]
+          "See the [protocol](README.md) before comparing latency. Clip Δ uses complete windows only."]
 page = ["""<!doctype html><html lang=en><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>The mail boat · Voice comparison</title>
@@ -47,7 +48,9 @@ def player(stem, label):
     gain = -27 - loudness
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", audio,
                     "-af", f"volume={gain}dB", "-b:a", "192k", target/name], check=True)
-    jump = '<button type="button">Last 20 s</button>' if stem.endswith(("-long", "-retry")) else ""
+    jump = ""
+    if not stem.endswith("-short") and not stem.startswith("eleven-"):
+        jump = '<button type="button">Last 20 s</button>'
     return f'{jump}<b>{label}</b><audio controls preload="none" aria-label="{label}" src="{name}"></audio>'
 
 
@@ -60,26 +63,28 @@ for voice in VOICES:
                "| Read | Engine | s | TTFA ms | RTF | MiB | Match % | DNSMOS | Eleven | Clip Δ | HF Δ dB | Flatness Δ dB |",
                "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     kinds = ["short", "long"]
-    if f"zonos-{voice}-retry" in speakers:
-        kinds.append("retry")
+    kinds.extend(sorted(k.split("-")[-1] for k in speakers if k.startswith(f"zonos-{voice}-seed")))
     for kind in kinds:
         short = kind == "short"
         text = TEXT[lang] if short else Path(__file__).with_name(lang+".txt").read_text()
-        title = {"short": "Bakery", "long": "The mail boat", "retry": "The mail boat · retry"}[kind]
+        retry = kind.startswith("seed")
+        title = "Bakery" if short else "The mail boat"
+        if retry:
+            title += " · retry"
         page.append(f'<article><h3>{title}</h3>')
         if short:
             page.append(player("eleven-"+voice, "ElevenLabs original"))
         for key, label in names.items():
-            if kind == "retry" and key == "vox":
+            if retry and key == "vox":
                 continue
             stem = f"{key}-{voice}-{kind}"
             row = json.loads((source/(stem+".json")).read_text())
             spk = speakers[stem]
             duration = row["seconds"]
-            if kind == "retry":
-                page.append(f'<p>New take with seed {row["seed"]}. The first attempt ended early.</p>')
+            if retry:
+                page.append(f'<p>New take with seed {row["seed"]}. Whisper word match {row["match"]:.1f}%.</p>')
             elif voice == "board-bella-en" and kind == "long" and key == "zonos":
-                page.append("<p>Seed 42 stopped after the first minute. Full retry below.</p>")
+                page.append("<p>Seed 42 stopped after the first minute. Seed 43 missed the ending. Seed 44 reached the final sentence.</p>")
             page.append(player(stem, f"{label} · {int(duration//60)}∶{int(duration%60):02d}"))
             for i, (ref, first) in enumerate(zip(spk["clip"], spk["opening"])):
                 windows.append([stem, i*20, round(min(duration, (i+1)*20), 3), round(ref, 4), round(first, 4)])
@@ -109,7 +114,17 @@ for(const button of document.querySelectorAll('button')) button.onclick=()=>{
  a.play()
 }
 </script></html>""")
-(target/"index.html").write_text("\n".join(page))
+html = "\n".join(page)
+(target/"index.html").write_text(html)
+
+
+def inline(match):
+    data = base64.b64encode((target/match[1]).read_bytes()).decode()
+    return f'src="data:audio/mpeg;base64,{data}"'
+
+
+# A board attachment may be served without its sibling files.
+(target/"listen.html").write_text(re.sub(r'src="([\w-]+\.mp3)"', inline, html))
 (target/"measurements.md").write_text("\n".join(report)+"\n")
 for name, fields, rows in [
     ("drift", "take start_s end_s clip opening", windows),
