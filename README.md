@@ -114,7 +114,7 @@ Raw numbers in `bench/results/*.json`, reproducible with `bench/measure.py`.
 | voxtral-tts | 8894 | en pt | 5.0× | **130 ms** | Cannot clone; non-commercial |
 | vibevoice | 8895 | en pt | 4.7× | **40 ms** | Cannot clone; garbles the first clause of short pt |
 | vibevoice-15b | 8896 | en pt | 2.9× | 100 ms | Research use only |
-| [zonos3-mini](engines/zonos3-mini/) | 8897 | en pt | — | — | [Long-form measurements](bench/longform/measurements.md) |
+| [zonos3-mini](engines/zonos3-mini/) | 8897 | en pt | 24–29× | 53–248 ms | [Long-form measurements](bench/longform/measurements.md) |
 
 Engines without streaming support return HTTP 400 with an explanation.
 

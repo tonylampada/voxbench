@@ -33,13 +33,35 @@ The first uncached Portuguese paragraph took 1,548 ms to first audio. The adapte
 now loads private speaker embeddings before declaring readiness. A fresh launch
 with that change delivered the first Portuguese request in 325 ms. On the shared
 RTX 4090, the longest wait across the eight warmed ZONOS3 takes and two retries
-was 694 ms. Sampled peak was 2,058 MiB. The other GPU processes remained up.
+was 694 ms. The first pass peaked at 2,058 MiB. The other GPU processes remained up.
 The result applies to this GGML CUDA build and these private prompts. No blind
 listener panel was run.
 
+## Repeat after the lab queue cleared
+
+[All 16 repeat timings](repeat.csv) use the same seed-42 inputs. We ran the
+two engines sequentially after the shared port became quiet, with both Vox
+instances and Whisper still resident. Every raw WAV was byte-identical to
+its first pass, including the 59.6-second early stop. No repeated Vox piece
+took over 96 ms to start.
+
+| Long read | Vox first ms | ZONOS first ms | Vox RTF | ZONOS RTF | Vox MiB | ZONOS MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Matilda | 90 | 181 | 0.419 | 0.034 | 7750 | 2050 |
+| George | 81 | 172 | 0.422 | 0.033 | 7714 | 2056 |
+| Bella | 80 | 181 | 0.430 | 0.036 (stopped early) | 7722 | 2062 |
+| Rafael | 88 | 195 | 0.432 | 0.034 | 7726 | 2050 |
+
+On the three completed pairs, ZONOS3 rendered about 12 times as many seconds
+of audio per second of wall time. VoxCPM2 delivered the first sample sooner.
+These timings are preferable for comparing engines. The first pass below
+shows what happened during competing workloads.
+
+## First pass and retries
+
 Times include any wait on shared lab port 8899 for VoxCPM2. See the [protocol](README.md) before comparing latency. Clip Δ uses complete windows only.
 
-## Matilda
+### Matilda
 
 | Read | Engine | s | TTFA ms | RTF | MiB | Match % | DNSMOS | Eleven | Clip Δ | HF Δ dB | Flatness Δ dB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -48,7 +70,7 @@ Times include any wait on shared lab port 8899 for VoxCPM2. See the [protocol](R
 | long | VoxCPM2 | 237.9 | 4781 | 0.871 | 7752 | 99.87 | 3.49 | 0.939 | +0.002 | +0.53 | -1.83 |
 | long | ZONOS3-Mini | 243.5 | 343 | 0.300 | 2058 | 97.92 | 3.45 | 0.893 | -0.052 | +23.89 | -7.28 |
 
-## George
+### George
 
 | Read | Engine | s | TTFA ms | RTF | MiB | Match % | DNSMOS | Eleven | Clip Δ | HF Δ dB | Flatness Δ dB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -57,7 +79,7 @@ Times include any wait on shared lab port 8899 for VoxCPM2. See the [protocol](R
 | long | VoxCPM2 | 232.3 | 4309 | 1.227 | 7752 | 99.09 | 3.47 | 0.937 | +0.004 | -0.62 | -3.22 |
 | long | ZONOS3-Mini | 232.3 | 388 | 0.372 | 2058 | 98.83 | 3.46 | 0.880 | -0.074 | +25.58 | +2.02 |
 
-## Bella
+### Bella
 
 | Read | Engine | s | TTFA ms | RTF | MiB | Match % | DNSMOS | Eleven | Clip Δ | HF Δ dB | Flatness Δ dB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -68,7 +90,7 @@ Times include any wait on shared lab port 8899 for VoxCPM2. See the [protocol](R
 | seed43 | ZONOS3-Mini | 211.0 | 694 | 0.356 | 2008 | 93.76 | 3.47 | 0.898 | -0.060 | +6.16 | +2.12 |
 | seed44 | ZONOS3-Mini | 218.7 | 638 | 0.313 | 2008 | 98.70 | 3.45 | 0.902 | -0.043 | +11.48 | -3.02 |
 
-## Rafael
+### Rafael
 
 | Read | Engine | s | TTFA ms | RTF | MiB | Match % | DNSMOS | Eleven | Clip Δ | HF Δ dB | Flatness Δ dB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
