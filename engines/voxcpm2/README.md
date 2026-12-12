@@ -74,6 +74,11 @@ The running engine advertises listed voices at `/v1/voices` and allows clients
 to synthesize with them. Keep a copy of the clips and manifest on the deployment
 host, since they do not travel with the repository.
 
+`python3 bench/compare/build.py pack SRC` builds that pack from a folder of
+`ref-<slug>.mp3` clips and a `voices.json` holding each clip's text. Whisper
+reads every clip back. Its `page` step renders one paragraph per voice and
+writes a listening page for choosing among them.
+
 ## Contract mapping
 
 - A library or local `voice` uses the original clip and its transcript on every

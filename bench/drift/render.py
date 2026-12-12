@@ -20,11 +20,11 @@ def gpu_mib(pid):
                 if process.strip() == pid)
 
 
-def render(output, voice, legacy, extended):
+def render(output, voice, legacy, extended, text=None):
     params = {"seed": 42, "cfg_value": 3, "inference_timesteps": 14}
     if legacy:
         params["continuity"] = False
-    text = Path(__file__).with_name("english.txt").read_text()
+    text = text or Path(__file__).with_name("english.txt").read_text()
     if extended:
         text += "\n" + Path(__file__).with_name("epilogue.txt").read_text()
     body = dict(input=text, voice=voice, stream=True, params=params)
@@ -55,9 +55,10 @@ def render(output, voice, legacy, extended):
         finished.set()
         monitor.join()
     memory.append(gpu_mib(pid))
-    print(json.dumps(dict(output=output, seconds=duration, ttfa_ms=round(ttfa * 1000),
-                          rtf=round(elapsed / duration, 3), peak_mib=max(memory),
-                          idle_mib=memory[-1])))
+    row = dict(output=output, seconds=duration, ttfa_ms=round(ttfa * 1000),
+               rtf=round(elapsed / duration, 3), peak_mib=max(memory), idle_mib=memory[-1])
+    print(json.dumps(row))
+    return row
 
 
 if __name__ == "__main__":
