@@ -26,6 +26,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
+from scipy.signal import iirdesign, sosfilt
 from voxcpm import VoxCPM
 
 # VoxCPM2's 30 supported languages (model card), as ISO 639-1. The model
@@ -296,6 +297,20 @@ def anchor_from(audio: np.ndarray):
         os.unlink(f.name)
 
 
+class SpeechHighPass:
+    """One causal filter per utterance, independent of model packet boundaries."""
+
+    def __init__(self, rate: int):
+        # Generated rumble grows around 40–55 Hz. Preserve fundamentals from
+        # 85 Hz up. Use double precision sections for stability at 48 kHz.
+        self.sos = iirdesign(wp=85, ws=70, gpass=0.15, gstop=110, fs=rate, output="sos")
+        self.state = np.zeros((len(self.sos), 2))
+
+    def __call__(self, samples: np.ndarray) -> np.ndarray:
+        audio, self.state = sosfilt(self.sos, samples, zi=self.state)
+        return audio
+
+
 def to_int16_bytes(audio: np.ndarray) -> bytes:
     peak = np.abs(audio).max()
     if peak > 1.0:
@@ -451,6 +466,7 @@ def speech(req: SpeechRequest):
                 try:
                     with generation():
                         cache = build_base()
+                        high_pass = SpeechHighPass(SAMPLE_RATE)
                         for piece in pieces:
                             if gone.is_set():
                                 break
@@ -463,7 +479,7 @@ def speech(req: SpeechRequest):
                                 a = audio.squeeze(0).cpu().numpy()
                                 if keep is not None:
                                     keep.append(a)
-                                chunks.put(to_int16_bytes(a))
+                                chunks.put(to_int16_bytes(high_pass(a)))
                                 if gone.is_set():
                                     break
                             if keep:
@@ -500,7 +516,7 @@ def speech(req: SpeechRequest):
                 parts.append(wav.squeeze(0).cpu().numpy())
                 if cache is None and continuity:  # described: the first take is the clip now
                     cache = anchor_from(parts[0])
-            audio = np.concatenate(parts)
+            audio = SpeechHighPass(SAMPLE_RATE)(np.concatenate(parts))
     except Exception as exc:
         latch(exc)
         raise

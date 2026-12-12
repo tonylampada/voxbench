@@ -4,7 +4,7 @@
 No GPU, no model: `voxcpm` is stubbed and the ASGI app is driven directly, so
 http.disconnect can be delivered at the exact moment the first chunk lands.
 
-    pip install fastapi numpy && python engines/voxcpm2/test_stop.py
+    pip install fastapi numpy scipy && python engines/voxcpm2/test_stop.py
 
 This is the cheap regression guard, NOT the proof: it hands Starlette a
 synthetic disconnect and a fake model that yields every 50 ms. The proof that
@@ -22,7 +22,7 @@ import numpy as np
 
 sys.modules["voxcpm"] = types.SimpleNamespace(VoxCPM=None)
 sys.modules.setdefault(  # server.py seeds torch's RNG; there is no model here to seed
-    "torch", types.SimpleNamespace(manual_seed=lambda seed: None,
+    "torch", types.SimpleNamespace(Tensor=type("Tensor", (), {}), manual_seed=lambda seed: None,
                                    cuda=types.SimpleNamespace(empty_cache=lambda: None)))
 sys.path.insert(0, str(Path(__file__).parent))
 import server  # noqa: E402

@@ -16,7 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ libsndf
 # inference path (verified against voxcpm 2.0.3 sources).
 # transformers pinned <5 because voxcpm imports LlamaTokenizerFast from the 4.x API.
 RUN pip install --no-cache-dir --no-deps voxcpm==2.0.3 && \
-    pip install --no-cache-dir einops librosa soundfile "transformers>=4.36.2,<5" \
+    pip install --no-cache-dir einops librosa scipy soundfile "transformers>=4.36.2,<5" \
         huggingface_hub regex tqdm inflect wetext fastapi uvicorn
 
 WORKDIR /app

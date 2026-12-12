@@ -7,7 +7,7 @@ what this checks is the one thing the server owns — the text and the prompt
 cache it hands the model. Whether that text produces a voice you'd call "tired"
 is the model's business and the samples' job.
 
-    pip install fastapi numpy && python engines/voxcpm2/test_design.py
+    pip install fastapi numpy scipy && python engines/voxcpm2/test_design.py
 """
 import json
 import sys
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 sys.modules["voxcpm"] = types.SimpleNamespace(VoxCPM=None)  # never loaded: no startup, no GPU
-sys.modules.setdefault("torch", types.SimpleNamespace(manual_seed=lambda seed: None,
+sys.modules.setdefault("torch", types.SimpleNamespace(Tensor=type("Tensor", (), {}), manual_seed=lambda seed: None,
                                    cuda=types.SimpleNamespace(empty_cache=lambda: None)))
 sys.path.insert(0, str(Path(__file__).parent))
 import server  # noqa: E402
@@ -168,3 +168,18 @@ assert speak(input="Bom dia.", params={"voice_prompt": "a tired man", "seed": 7}
 refused(input="Bom dia.", params={"continuity": 1})  # a switch, not a number
 
 print("ok — voice_prompt reaches the model, and one message stays conditioned on itself")
+
+# A rising buzz under a low voice. Packet boundaries must be inaudible,
+# even if a new request starts while a previous filter still has a tail.
+rate = 48000
+t = np.arange(2 * rate) / rate
+voice = 0.4 * np.sin(2 * np.pi * 100 * t)
+samples = voice + 0.1 * t * np.sin(2 * np.pi * 55 * t)
+stream = server.SpeechHighPass(rate)
+packets = np.concatenate([stream(block) for block in np.array_split(samples, 37)])
+np.testing.assert_array_equal(packets, server.SpeechHighPass(rate)(samples))
+assert not server.SpeechHighPass(rate)(np.zeros(480)).any()
+spectrum = np.abs(np.fft.rfft(packets[-rate:])) * 2 / rate
+assert spectrum[55] < 1e-5
+assert 0.39 < spectrum[100] <= 0.401
+print("ok — rejects rising hum, preserves low speech and carries state across packets")
